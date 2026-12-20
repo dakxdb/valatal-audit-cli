@@ -36,3 +36,40 @@ class AuditTest(unittest.TestCase):
     def test_row_exposure(self):
         self.assertEqual(self.payables["total_exposure_usd"], 682500)
         self.assertEqual(self.payables["exceptions"][0]["exposure_usd"], 35000)
+
+
+class EvidenceTest(unittest.TestCase):
+    def run_csv(self, data, command="payables"):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "input.csv"
+            path.write_text(data, encoding="utf-8")
+            return subprocess.run([sys.executable, "valatal_audit_cli.py", command, path],
+                                  cwd=ROOT, capture_output=True, text=True)
+
+    def check_rows(self, rows):
+        proc = self.run_csv("invoice_id,vendor,invoice_amount,receipt_amount,po_amount,waiver_reference\n" + rows)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout)
+
+    def test_missing_invalid_zero_and_waiver(self):
+        data = self.check_rows("X,A,100,100,,\nY,A,100,100,NaN,\nZ,A,100,100,0,\nW,A,100,100,100,W1")
+        self.assertEqual(data["status_counts"], dict(missing_evidence=1, invalid_input=1, discrepancy=1, waiver_review=1))
+        self.assertEqual([r["exposure_usd"] for r in data["exceptions"]], [None, None, 100, 0])
+        self.assertIn("missing_po_amount", data["exceptions"][0]["flags"])
+
+    def test_changed_invoice(self):
+        data = self.check_rows("X,A,100,100,100,\nx,a,101,101,101,\nX,B,101,101,101,")
+        self.assertEqual(data["status_counts"]["matched"], 2)
+        self.assertEqual(data["exceptions"][0]["flags"], ["invoice_amount_changed"])
+
+    def test_unpriced_inputs(self):
+        for val in ("Infinity", "-1", "0.005", "1e2", "USD1"):
+            self.assertEqual(self.check_rows(f"X,A,{val},100,100,")["status_counts"], {"invalid_input": 1})
+
+    def test_bad_files(self):
+        for text in ("", "vendor,Vendor\nA,A", "vendor\nA,extra", "vendor\n"):
+            self.assertEqual(self.run_csv(text).returncode, 2)
+        for row in ("A,100,yes,2026-13-01", "A,,yes,", "A,100,unknown,"):
+            result = self.run_csv("vendor,annual_spend,auto_renew,notice_deadline\n" + row, "contracts")
+            self.assertEqual(result.returncode, 2)
