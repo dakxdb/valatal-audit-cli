@@ -1,40 +1,53 @@
-# Valatal Offline Audit CLI (`valatal_audit_cli.py`)
+# Valatal audit CLI
 
-Zero-dependency Python 3 stdlib command-line auditor for vendor renewal notice traps, auto-renewing evergreen schedules, duplicate invoices, and 3-way PO / goods-receipt / invoice mismatches.
+Check renewal deadlines and match invoices to purchase orders and receipts locally. Python 3.10+ is enough for the audit CLI. No account, uploads or pip dependencies.
 
-Runs **100% offline** with **zero external packages**, **zero API keys**, and **zero network egress**, pinning every run to the exact SHA-256 digest (`basis_sha256`) of the input CSV.
+## Try the synthetic ledger
 
----
+From this directory, run either command.
 
-## 15-Second Quickstart (3 Commands)
-
-```bash
-# 1. Verify contract renewal & evergreen notice traps on the sample dataset
-python3 valatal_audit_cli.py contracts samples/contracts_trap.csv --as-of 2026-12-19 --warning-days 45
-
-# 2. Detect altered vendor rates, missing receipts, and duplicate invoices on the 3-way payables ledger
+```sh
 python3 valatal_audit_cli.py payables samples/payables_3way_mismatch.csv
-
-# 3. Point either command at your own ERP/procurement CSV exports offline
-python3 valatal_audit_cli.py payables /path/to/your_ap_export.csv
+python3 valatal_audit_cli.py contracts samples/contracts_trap.csv --as-of 2026-12-19 --warning-days 45
 ```
 
-## What the Sample Trap Dataset Demonstrates
+The first command flags three rows. INV-4092 is $35,000 over its purchase order and appears twice. INV-7811 has no goods receipt. INV-9104 matches. The $682,500 total adds flagged row exposures, including duplicate rows. Review each exception before estimating any recoverable amount.
 
-- **`samples/contracts_trap.csv`:**
-  - `Northstar Ledger Systems` ($612,500/yr): renewal notice deadline `2026-12-28` (`auto_renew=true`) falls inside the 45-day lock window (`CRITICAL`).
-  - `Harbor Facility Services` ($185,000/yr): evergreen auto-renew with blank notice deadline (`HIGH`).
-  - `Apex Mechanical Corp.` ($385,000/yr): missed deadline (`2026-12-10`) flagged as overdue (`CRITICAL`).
-- **`samples/payables_3way_mismatch.csv`:**
-  - `INV-4092` (`Apex Mechanical Corp.`): Invoice `$420,000.00` exceeds `$385,000.00` PO and receiving ticket (`+$35,000.00` variance) and appears twice (`duplicate_invoice`).
-  - `INV-7811` (`Northstar Ledger Systems`): Invoice `$612,500.00` with `$0.00` goods receipt (`missing_goods_receipt` + `invoice_exceeds_po_by_$47,500.00`).
-  - `INV-9104` (`Harbor Facility Services`): Exact `$142,000.00` 3-way match passes clean.
+The second command uses a fixed reference date. The sample includes an upcoming notice, an unspecified evergreen deadline and a missed notice. Check signed terms before acting.
 
-## Live Sandbox & Full Workspace
+For your own exports, match the headers in [samples](samples/). Use decimal amounts without currency symbols and ISO dates. Output includes the input file digest. Keep reports containing private information local.
 
-- Test the browser-based SHA-256 tamper invalidation lab, constrained capital solver, and 3D spatial twin at [valatal.com/demo](https://valatal.com/demo).
-- For production ERP/VDR deployment across portfolio entities, apply via [valatal.com/contact](https://valatal.com/contact).
+## Run the CLI tests
 
-## License
+```text
+$ python3 -B -m unittest -v
+test_duplicate_invoice (test_cli.AuditTest.test_duplicate_invoice) ... ok
+test_matching_row_excluded (test_cli.AuditTest.test_matching_row_excluded) ... ok
+test_missing_receipt (test_cli.AuditTest.test_missing_receipt) ... ok
+test_notice_window (test_cli.AuditTest.test_notice_window) ... ok
+test_row_exposure (test_cli.AuditTest.test_row_exposure) ... ok
 
-MIT License — copyright (c) 2026 Valatal.
+----------------------------------------------------------------------
+Ran 5 tests in 0.309s
+
+OK
+```
+
+[Browser sandbox](https://valatal.com/demo) · [MIT license](LICENSE)
+
+## Reproduce the SQL benchmark
+
+This separate experiment uses DuckDB. The [runner](ontology_benchmark.py) includes the six production metric queries, direct SQL alternatives, synthetic rows and answer keys. Run in a fresh virtual environment.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install duckdb==2.0.1
+.venv/bin/python ontology_benchmark.py > report.json
+diff -u benchmark.json report.json
+```
+
+The runner creates a new in-memory database for each of three fixtures. Each query must return exactly one row and one column equal to the hand-calculated value, including the stated rounding. A mismatch exits nonzero. The reference run scored **18/18 in each arm**. Both implementations use the same data and task definitions. The direct baseline is written by hand and can tie or beat the governed queries.
+
+For example, the mixed portfolio has two priced projects worth $3.5M together, two mandatory projects out of four, and three nonmissing scores averaging 18. The two contracts offer $5,500 combined recovery. Only the section below ten students contributes $4,500. The other fixtures cover credits, missing costs, a zero price, boundary enrollment and empty tables.
+
+Try changing one query to return 999 and run again to observe the failing cases. For new fixtures, compute expected values independently in KEYS order. This small, open correctness suite cannot establish language-model performance, a cost advantage, or accuracy on customer data.
