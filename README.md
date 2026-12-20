@@ -2,6 +2,19 @@
 
 Check renewal deadlines and match invoices to purchase orders and receipts locally. Python 3.10+ is enough for the audit CLI. No account, uploads or pip dependencies.
 
+## Reproduce the founder memo (page 5)
+
+Run from the repository root or the extracted [demo package](https://valatal.com/valatal/downloads/renewal-demo.zip).
+
+```sh
+python3 valatal_audit_cli.py payables original.csv
+python3 valatal_audit_cli.py payables revised.csv
+```
+
+For the same synthetic invoice, `total_exposure_usd` changes from `"35000.00"` to `"0.00"`. The revised invoice matches the order and receipt. The [interactive demo](https://valatal.com/demo) covers service scope and approval.
+
+**JSON format change** — Monetary USD values now use two-decimal strings. Parse them with Decimal. Unknown exposure remains null. Counts stay integers.
+
 ## Try the synthetic ledger
 
 From this directory, run either command.
@@ -25,23 +38,11 @@ The [browser screen](https://valatal.com/capabilities) checks tabular costs, dup
 
 ## Run the CLI tests
 
-```text
-$ python3 -B -m unittest -v
-test_duplicate_invoice (test_cli.AuditTest.test_duplicate_invoice) ... ok
-test_matching_row_excluded (test_cli.AuditTest.test_matching_row_excluded) ... ok
-test_missing_receipt (test_cli.AuditTest.test_missing_receipt) ... ok
-test_notice_window (test_cli.AuditTest.test_notice_window) ... ok
-test_row_exposure (test_cli.AuditTest.test_row_exposure) ... ok
-test_bad_files (test_cli.EvidenceTest.test_bad_files) ... ok
-test_changed_invoice (test_cli.EvidenceTest.test_changed_invoice) ... ok
-test_missing_invalid_zero_and_waiver (test_cli.EvidenceTest.test_missing_invalid_zero_and_waiver) ... ok
-test_unpriced_inputs (test_cli.EvidenceTest.test_unpriced_inputs) ... ok
-
-----------------------------------------------------------------------
-Ran 9 tests in 1.038s
-
-OK
+```sh
+python3 -B -m unittest -v
 ```
+
+Expected result is 11 passing tests, including both memo examples and fractional-dollar reporting.
 
 [Browser sandbox](https://valatal.com/demo) · [MIT license](LICENSE)
 

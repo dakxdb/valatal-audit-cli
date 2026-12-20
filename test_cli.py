@@ -23,6 +23,15 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(data["flagged_count"], 3)
         self.assertEqual([row["days_remaining"] for row in data["findings"]], [9, None, -9])
 
+        for row in [data, *data["findings"]]:
+            for key, value in row.items():
+                if key.endswith("_usd"):
+                    self.assertRegex(value, r"^\d+\.\d{2}$")
+
+    def test_memo_examples(self):
+        for name, amount in [("original.csv", "35000.00"), ("revised.csv", "0.00")]:
+            self.assertEqual(audit("payables", name)["total_exposure_usd"], amount)
+
     def test_matching_row_excluded(self):
         self.assertEqual([row["invoice_id"] for row in self.payables["exceptions"]],
                          ["INV-4092", "INV-7811", "INV-4092"])
@@ -34,8 +43,8 @@ class AuditTest(unittest.TestCase):
         self.assertIn("duplicate_invoice", self.payables["exceptions"][2]["flags"])
 
     def test_row_exposure(self):
-        self.assertEqual(self.payables["total_exposure_usd"], 682500)
-        self.assertEqual(self.payables["exceptions"][0]["exposure_usd"], 35000)
+        self.assertEqual(self.payables["total_exposure_usd"], "682500.00")
+        self.assertEqual(self.payables["exceptions"][0]["exposure_usd"], "35000.00")
 
 
 class EvidenceTest(unittest.TestCase):
@@ -55,8 +64,17 @@ class EvidenceTest(unittest.TestCase):
     def test_missing_invalid_zero_and_waiver(self):
         data = self.check_rows("X,A,100,100,,\nY,A,100,100,NaN,\nZ,A,100,100,0,\nW,A,100,100,100,W1")
         self.assertEqual(data["status_counts"], dict(missing_evidence=1, invalid_input=1, discrepancy=1, waiver_review=1))
-        self.assertEqual([r["exposure_usd"] for r in data["exceptions"]], [None, None, 100, 0])
+        self.assertEqual([r["exposure_usd"] for r in data["exceptions"]], [None, None, "100.00", "0.00"])
         self.assertIn("missing_po_amount", data["exceptions"][0]["flags"])
+
+    def test_fractional_dollars(self):
+        data = self.check_rows("X,A,999999999999.99,0.01,0.02,")
+        row = data["exceptions"][0]
+        self.assertEqual(row["invoice_amount_usd"], "999999999999.99")
+        self.assertEqual(row["receipt_amount_usd"], "0.01")
+        self.assertEqual(row["po_amount_usd"], "0.02")
+        self.assertEqual(row["exposure_usd"], "999999999999.98")
+        self.assertEqual(data["total_exposure_usd"], "999999999999.98")
 
     def test_changed_invoice(self):
         data = self.check_rows("X,A,100,100,100,\nx,a,101,101,101,\nX,B,101,101,101,")

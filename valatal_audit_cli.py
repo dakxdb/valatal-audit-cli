@@ -77,7 +77,7 @@ def audit_contracts_csv(path: Path, as_of: date, warning_days: int = 45) -> dict
             findings.append({
                 "row": row_num,
                 "vendor": vendor,
-                "annual_spend_usd": float(annual),
+                "annual_spend_usd": format(annual, ".2f"),
                 "notice_deadline": notice_raw or "UNSPECIFIED",
                 "days_remaining": days_left,
                 "auto_renew": auto_renew,
@@ -91,8 +91,8 @@ def audit_contracts_csv(path: Path, as_of: date, warning_days: int = 45) -> dict
         "file": str(path),
         "basis_sha256": _file_sha256(path),
         "as_of": as_of.isoformat(),
-        "total_annual_spend_usd": float(total_annual),
-        "at_risk_annual_spend_usd": float(at_risk_annual),
+        "total_annual_spend_usd": format(total_annual, ".2f"),
+        "at_risk_annual_spend_usd": format(at_risk_annual, ".2f"),
         "flagged_count": len(findings),
         "findings": findings,
     }
@@ -157,15 +157,15 @@ def audit_payables_3way_csv(path: Path) -> dict[str, Any]:
             exceptions.append({
                 "row": number, "invoice_id": invoice, "vendor": vendor, "status": status,
                 "flags": flags, "waiver_reference": waiver or None,
-                **{key + "_usd": float(value) for key, value in amounts.items()},
-                "exposure_usd": float(exposure) if exposure is not None else None,
+                **{key + "_usd": format(value, ".2f") for key, value in amounts.items()},
+                "exposure_usd": format(exposure, ".2f") if exposure is not None else None,
             })
     if not counts:
         raise ValueError("No invoice records")
     return {
         "file": str(path), "basis_sha256": _file_sha256(path),
         "flagged_count": len(exceptions), "status_counts": dict(counts),
-        "total_exposure_usd": float(total),
+        "total_exposure_usd": format(total, ".2f"),
         "scope": "Gross flagged row exposure includes repeat and disputed rows. Incomplete rows are unpriced. No payment or waiver is authorized.",
         "exceptions": exceptions,
     }
